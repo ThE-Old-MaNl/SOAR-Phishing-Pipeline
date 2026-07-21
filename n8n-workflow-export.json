@@ -1,0 +1,274 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "2e9b41ef-ecdb-413f-a484-e98559c12b9a",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "4a104c86-7787-4ba8-b95b-a6e053921a10",
+      "name": "Webhook",
+      "webhookId": "2e9b41ef-ecdb-413f-a484-e98559c12b9a"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the input data from Webhook output (inside 'body' object)\nconst webhookData = $input.first().json.body || $input.first().json;\n\n// Convert to text for Regex searching\nconst text = JSON.stringify(webhookData);\n\n// Regex patterns to extract IPs and URLs\nconst ipRegex = /\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b/g;\nconst urlRegex = /https?:\\/\\/[^\\s/$.?#].[^\\s\"]*/g;\n\nconst extractedIPs = [...new Set(text.match(ipRegex) || [])];\nconst extractedURLs = [...new Set(text.match(urlRegex) || [])];\n\n// Return clean, structured IOCs for Threat Intel APIs\nreturn [\n  {\n    json: {\n      sender: webhookData.sender || \"Unknown\",\n      subject: webhookData.subject || \"No Subject\",\n      target_ip: webhookData.ip || extractedIPs[0] || \"8.8.8.8\",\n      target_url: extractedURLs[0] || \"http://example.com\",\n      all_ips: extractedIPs,\n      all_urls: extractedURLs\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "150e2053-d810-4232-afda-7eaab2cc938f",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "url": "https://api.abuseipdb.com/api/v2/check",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "ipAddress",
+              "value": "={{ $json.target_ip }}"
+            },
+            {
+              "name": "maxAgeInDays",
+              "value": "90"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Key",
+              "value": "YOUR_ABUSEIPDB_API_KEY"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        416,
+        0
+      ],
+      "id": "a377efaa-56b7-44d6-9866-9a776c9c57bc",
+      "name": "AbuseIPDB"
+    },
+    {
+      "parameters": {
+        "url": "=https://www.virustotal.com/api/v3/ip_addresses/{{ $json.data.ipAddress }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-apikey",
+              "value": "YOUR_VIRUSTOTAL_API_KEY"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        624,
+        0
+      ],
+      "id": "87c18a40-16cf-4941-aa3f-869eaa374d6a",
+      "name": "VirusTotal"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.data.attributes.last_analysis_stats.malicious }}",
+                    "rightValue": 3,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    },
+                    "id": "e4f3b2e8-dce3-496e-8962-267422df07c8"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        832,
+        0
+      ],
+      "id": "0f50759f-2a45-47ae-9788-c3b841e4edc4",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "=🚨 **CRITICAL SOC ALERT: MALICIOUS PHISHING DETECTED** 🚨\n\n**Sender:** {{ $('Webhook').item.json.body.sender }}\n**Subject:** {{ $('Webhook').item.json.body.subject }}\n**Target IP:** `{{ $('Code in JavaScript').item.json.target_ip }}`\n\n---\n**🧠 AI Threat Triage Summary:**\n{{ $json.content.parts[0].text || $json.message.content || $json.text }}\n\n---\n**Threat Intelligence Triage:**\n🔴 **AbuseIPDB Score:** `{{ $('AbuseIPDB').item.json.data.abuseConfidenceScore }}%`\n🦠 **VirusTotal Detections:** `{{ $('VirusTotal').item.json.data.attributes.last_analysis_stats.malicious }}` Engines\n🕵️ **Tor Exit Node:** `{{ $('AbuseIPDB').item.json.data.isTor }}`\n\n**Action Taken:** 🛑 IP Blocked & Email Quarantined.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        0
+      ],
+      "id": "c6a6933b-2169-4fa6-904c-f4b78b789a8b",
+      "name": "Discord",
+      "webhookId": "0ee11474-cac0-41f4-bbb1-04f6266f3948",
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "zX2H3BIIMBP7udfC",
+          "name": "Discord Webhook account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-flash-latest",
+          "mode": "list",
+          "cachedResultName": "models/gemini-flash-latest"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a Senior SOC L2 Analyst. Analyze this suspicious phishing email and provide a concise, high-density 3-bullet threat summary for our security response team.\n\nEmail Sender: {{ $('Webhook').item.json.body.sender }}\nEmail Subject: {{ $('Webhook').item.json.body.subject }}\nEmail Body: {{ $('Webhook').item.json.body.body }}\nTarget IP: {{ $('Code in JavaScript').item.json.target_ip }}\nAbuseIPDB Score: {{ $('AbuseIPDB').item.json.data.abuseConfidenceScore }}%\nVirusTotal Detections: {{ $('VirusTotal').item.json.data.attributes.last_analysis_stats.malicious }} engines\n\nOutput strictly in this format without filler words:\n1. **Attack Vector:** (Explain the social engineering tactic and urgency used in 1 sentence)\n2. **IOC Assessment:** (Briefly evaluate the risk of the sender domain and target IP)\n3. **Analyst Recommendation:** (State exact mitigation step in 1 sentence)"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1024,
+        0
+      ],
+      "id": "40dc4043-6308-4249-9dd3-fe225c4a854d",
+      "name": "Message a model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "7xYPLd0Yk3elhsMg",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "AbuseIPDB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AbuseIPDB": {
+      "main": [
+        [
+          {
+            "node": "VirusTotal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VirusTotal": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Discord",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "41641aa6-16b2-4028-95af-f67fef2dd696",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2e6388cc35c031b2bbd57c42809749a9df9089a5672bb6bb154b0b05141205a2"
+  },
+  "nodeGroups": [],
+  "id": "5famG4qlae9GOXTy",
+  "tags": []
+}

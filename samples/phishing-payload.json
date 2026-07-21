@@ -1,0 +1,6 @@
+{
+  "sender": "attacker@fake-cih.com",
+  "subject": "Urgent: Account Suspended",
+  "body": "Your online banking account has been locked due to suspicious activity. Click here immediately to verify your credentials: http://185.220.101.5/login/malware.exe",
+  "timestamp": "2026-07-21T02:00:00Z"
+}
