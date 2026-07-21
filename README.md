@@ -283,7 +283,7 @@ Before deploying this pipeline, ensure you have:
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/<your-username>/SOAR-Phishing-Pipeline.git
+git clone https://github.com/ThE-Old-MaNl/SOAR-Phishing-Pipeline.git
 cd SOAR-Phishing-Pipeline
 ```
 
